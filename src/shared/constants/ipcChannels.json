@@ -1,0 +1,12 @@
+{
+  "APP_INFO": "app:info",
+  "SESSIONS_LIST": "sessions:list",
+  "SESSIONS_CREATE": "sessions:create",
+  "SESSIONS_UPDATE": "sessions:update",
+  "SESSIONS_DELETE": "sessions:delete",
+  "SESSIONS_START": "sessions:start",
+  "SESSIONS_STOP": "sessions:stop",
+  "SESSIONS_CHANGED": "sessions:changed",
+  "SETTINGS_GET": "settings:get",
+  "SETTINGS_UPDATE": "settings:update"
+}
