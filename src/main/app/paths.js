@@ -12,6 +12,10 @@ export function profilesDir() {
   return path.join(appDataRoot(), 'profiles');
 }
 
+export function embeddedProfilesDir() {
+  return path.join(appDataRoot(), 'embedded-profiles');
+}
+
 export function databaseDir() {
   return path.join(appDataRoot(), 'database');
 }
@@ -42,4 +46,8 @@ export function sessionsFile() {
 
 export function secretsDir() {
   return path.join(appDataRoot(), 'secrets');
+}
+
+export function rendererIndexFile() {
+  return path.resolve(import.meta.dirname, '../../../dist/renderer/index.html');
 }

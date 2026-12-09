@@ -13,6 +13,7 @@ import {
   validateSessionName,
   validateStartUrl,
 } from '../../shared/validation/session.js';
+import { validateEmbeddedBounds, validateEmbeddedUrl } from '../../shared/validation/embedded.js';
 import { DEFAULT_SETTINGS, validateSettingsPatch } from '../../shared/validation/settings.js';
 import { ProfileLockManager } from './profileLock.js';
 import { SessionStore } from './sessionStore.js';
@@ -31,10 +32,12 @@ export class SessionManager {
   /**
    * @param {{
    *   profilesDir: string,
+   *   embeddedProfilesDir?: string,
    *   sessionsFile?: string,
    *   sessionRepository?: object,
    *   settingsRepository?: object,
    *   createWorker: () => import('../browser-manager/browserWorker.js').BrowserWorker,
+   *   createEmbeddedWorker?: () => object,
    *   secretStore?: { saveSecret: Function, loadSecret: Function, deleteSecret?: Function },
    *   lockManager?: ProfileLockManager,
    *   store?: SessionStore,
@@ -52,7 +55,10 @@ export class SessionManager {
     }
 
     this._profilesDir = options.profilesDir;
+    this._embeddedProfilesDir =
+      options.embeddedProfilesDir || path.join(path.dirname(options.profilesDir), 'embedded-profiles');
     this._createWorker = options.createWorker;
+    this._createEmbeddedWorker = options.createEmbeddedWorker || null;
     this._secretStore = options.secretStore || createMemorySecretStore();
     this._lockManager = options.lockManager || new ProfileLockManager();
     this._sessionRepository = options.sessionRepository || null;
@@ -80,8 +86,10 @@ export class SessionManager {
 
     this._sessions = new Map();
     this._activeWorkers = new Map();
+    this._activeModes = new Map();
     this._activeLocks = new Map();
     this._listeners = new Set();
+    this._embeddedStateListeners = new Set();
 
     this._loadPersistedSessions();
   }
@@ -142,6 +150,28 @@ export class SessionManager {
     return () => {
       this._listeners.delete(listener);
     };
+  }
+
+  /**
+   * Subscribe to embedded browser navigation state updates.
+   * @param {(state: object) => void} listener
+   * @returns {() => void}
+   */
+  onEmbeddedStateChange(listener) {
+    this._embeddedStateListeners.add(listener);
+    return () => {
+      this._embeddedStateListeners.delete(listener);
+    };
+  }
+
+  _notifyEmbeddedState(state) {
+    for (const listener of this._embeddedStateListeners) {
+      try {
+        listener(state);
+      } catch {
+        // Never let UI listener failures break embedded worker lifecycle.
+      }
+    }
   }
 
   _notifyChange() {
@@ -235,6 +265,7 @@ export class SessionManager {
       startUrl: session.startUrl,
       proxy: sanitizeProxyConfig(session.proxy),
       status: session.status,
+      runtimeMode: this._activeModes.get(session.id) || null,
       pid: session.pid,
       lastError: session.lastError,
       createdAt: session.createdAt,
@@ -443,12 +474,146 @@ export class SessionManager {
   }
 
   /**
-   * Launch an existing stopped or errored session in a visible browser window.
+   * Launch an existing stopped or errored session in a visible external browser window.
    * @param {string} sessionId
    * @param {{ headless?: boolean }} [options]
    * @returns {Promise<object>}
    */
   async startSession(sessionId, options = {}) {
+    const { session, profileDir, launchProxy, lockHandle } = this._prepareLaunch(
+      sessionId,
+      (s) => this._resolveProfileDir(s.profileId)
+    );
+
+    const headless = options.headless !== undefined ? Boolean(options.headless) : this._defaultHeadless;
+    return this._executeLaunch({
+      session,
+      mode: 'external',
+      worker: this._createWorker(),
+      lockHandle,
+      launchOptions: {
+        sessionId: session.id,
+        profileDir,
+        proxy: launchProxy,
+        startUrl: session.startUrl,
+        headless,
+      },
+    });
+  }
+
+  /**
+   * Launch an existing stopped or errored session inside the Embedded Browser POC view.
+   * Uses a separate physical profile directory from Playwright Chromium.
+   * @param {string} sessionId
+   * @param {{ startUrl?: string, bounds?: { x: number, y: number, width: number, height: number } }} [options]
+   * @returns {Promise<object>}
+   */
+  async startEmbeddedSession(sessionId, options = {}) {
+    if (!this._createEmbeddedWorker) {
+      throw new Error('Embedded browser worker factory is not configured.');
+    }
+
+    let startUrl = options.startUrl !== undefined ? options.startUrl : this._sessions.get(sessionId)?.startUrl;
+    if (startUrl && startUrl !== 'about:blank') {
+      const check = validateEmbeddedUrl(startUrl);
+      if (!check.valid) throw new Error(check.error);
+      startUrl = check.value;
+    }
+
+    let bounds = null;
+    if (options.bounds !== undefined && options.bounds !== null) {
+      const boundsCheck = validateEmbeddedBounds(options.bounds);
+      if (!boundsCheck.valid) throw new Error(boundsCheck.error);
+      bounds = boundsCheck.value;
+    }
+
+    const { session, profileDir, launchProxy, lockHandle } = this._prepareLaunch(
+      sessionId,
+      (s) => this._resolveEmbeddedProfileDir(s.profileId)
+    );
+
+    const worker = this._createEmbeddedWorker();
+    const unsubscribeState =
+      typeof worker.onStateChange === 'function'
+        ? worker.onStateChange((navState) => this._notifyEmbeddedState(navState))
+        : () => {};
+
+    try {
+      const publicSession = await this._executeLaunch({
+        session,
+        mode: 'embedded',
+        worker,
+        lockHandle,
+        launchOptions: {
+          sessionId: session.id,
+          profileDir,
+          proxy: launchProxy,
+          startUrl: startUrl || 'about:blank',
+          bounds,
+        },
+        onCleanup: unsubscribeState,
+      });
+      if (typeof worker.getNavigationState === 'function') {
+        this._notifyEmbeddedState(worker.getNavigationState());
+      }
+      return publicSession;
+    } catch (err) {
+      unsubscribeState();
+      throw err;
+    }
+  }
+
+  _requireEmbeddedWorker(sessionId) {
+    const worker = this._activeWorkers.get(sessionId);
+    const mode = this._activeModes.get(sessionId);
+    if (!worker || mode !== 'embedded') {
+      throw new Error('Embedded browser is not running for this session.');
+    }
+    return worker;
+  }
+
+  async navigateEmbedded(sessionId, url) {
+    const worker = this._requireEmbeddedWorker(sessionId);
+    const check = validateEmbeddedUrl(url);
+    if (!check.valid) throw new Error(check.error);
+    return worker.navigate(check.value);
+  }
+
+  embeddedGoBack(sessionId) {
+    return this._requireEmbeddedWorker(sessionId).goBack();
+  }
+
+  embeddedGoForward(sessionId) {
+    return this._requireEmbeddedWorker(sessionId).goForward();
+  }
+
+  embeddedReload(sessionId) {
+    return this._requireEmbeddedWorker(sessionId).reload();
+  }
+
+  setEmbeddedBounds(sessionId, bounds) {
+    const worker = this._requireEmbeddedWorker(sessionId);
+    const check = validateEmbeddedBounds(bounds);
+    if (!check.valid) throw new Error(check.error);
+    worker.setBounds(check.value);
+  }
+
+  setEmbeddedVisible(sessionId, visible) {
+    const worker = this._activeWorkers.get(sessionId);
+    if (worker && this._activeModes.get(sessionId) === 'embedded') {
+      worker.setVisible(Boolean(visible));
+    }
+  }
+
+  getEmbeddedState(sessionId) {
+    const worker = this._activeWorkers.get(sessionId);
+    if (!worker || this._activeModes.get(sessionId) !== 'embedded') {
+      return null;
+    }
+    return worker.getNavigationState();
+  }
+
+  _prepareLaunch(sessionId, resolveDir) {
     const session = this._sessions.get(sessionId);
     if (!session) {
       throw new Error(`Session "${sessionId}" was not found.`);
@@ -482,7 +647,7 @@ export class SessionManager {
       );
     }
 
-    const profileDir = this._resolveProfileDir(session.profileId);
+    const profileDir = resolveDir(session);
 
     // Re-validate proxy metadata before launch.
     let launchProxy = null;
@@ -525,31 +690,29 @@ export class SessionManager {
       throw new Error(msg);
     }
 
-    const worker = this._createWorker();
+    return { session, profileDir, launchProxy, lockHandle };
+  }
+
+  async _executeLaunch({ session, mode, worker, lockHandle, launchOptions, onCleanup }) {
     session.status = SESSION_STATUS.STARTING;
     session.lastError = null;
     this._activeLocks.set(session.id, lockHandle);
     this._activeWorkers.set(session.id, worker);
+    this._activeModes.set(session.id, mode);
     this._persistStatus(session);
     this._notifyChange();
 
     const unsubscribeExit = worker.onUnexpectedExit(({ reason }) => {
+      onCleanup?.();
       this._handleUnexpectedExit(session.id, reason);
     });
 
     try {
-      const headless = options.headless !== undefined ? Boolean(options.headless) : this._defaultHeadless;
-      const { pid, startedAt } = await worker.launch({
-        sessionId: session.id,
-        profileDir,
-        proxy: launchProxy,
-        startUrl: session.startUrl,
-        headless,
-      });
+      const { pid, startedAt } = await worker.launch(launchOptions);
 
-      // Worker may have closed immediately during startup.
       if (!this._activeWorkers.has(session.id)) {
         unsubscribeExit();
+        onCleanup?.();
         return this._toPublicSession(session);
       }
 
@@ -565,7 +728,9 @@ export class SessionManager {
       return this._toPublicSession(session);
     } catch (err) {
       unsubscribeExit();
+      onCleanup?.();
       this._activeWorkers.delete(session.id);
+      this._activeModes.delete(session.id);
       this._releaseLock(session.id);
       const safeMsg = redactString(String((err && err.message) || err));
       session.status = SESSION_STATUS.ERROR;
@@ -591,6 +756,7 @@ export class SessionManager {
 
     const worker = this._activeWorkers.get(sessionId);
     if (!worker) {
+      this._activeModes.delete(sessionId);
       this._releaseLock(sessionId);
       session.status = SESSION_STATUS.STOPPED;
       session.pid = null;
@@ -607,6 +773,7 @@ export class SessionManager {
       await worker.close({ force: Boolean(options.force) });
     } finally {
       this._activeWorkers.delete(sessionId);
+      this._activeModes.delete(sessionId);
       this._releaseLock(sessionId);
       const stoppedAt = new Date().toISOString();
       session.status = SESSION_STATUS.STOPPED;
@@ -640,6 +807,7 @@ export class SessionManager {
     if (session.status === SESSION_STATUS.STOPPING) return;
 
     this._activeWorkers.delete(sessionId);
+    this._activeModes.delete(sessionId);
     this._releaseLock(sessionId);
     const stoppedAt = new Date().toISOString();
     session.status = SESSION_STATUS.STOPPED;
@@ -665,5 +833,10 @@ export class SessionManager {
   _resolveProfileDir(profileId) {
     const safeName = path.basename(String(profileId));
     return path.join(this._profilesDir, safeName);
+  }
+
+  _resolveEmbeddedProfileDir(profileId) {
+    const safeName = path.basename(String(profileId));
+    return path.join(this._embeddedProfilesDir, safeName);
   }
 }

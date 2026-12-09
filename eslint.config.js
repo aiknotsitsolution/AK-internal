@@ -15,6 +15,9 @@ const browserGlobals = {
   localStorage: 'readonly',
   CustomEvent: 'readonly',
   HTMLElement: 'readonly',
+  ResizeObserver: 'readonly',
+  requestAnimationFrame: 'readonly',
+  cancelAnimationFrame: 'readonly',
 };
 
 const nodeGlobals = {

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import StatusPill from '../components/StatusPill.jsx';
+import EmbeddedBrowserPanel from '../components/EmbeddedBrowserPanel.jsx';
 import { useSessions } from '../hooks/useSessions.js';
+import { useEmbeddedBrowser } from '../hooks/useEmbeddedBrowser.js';
 import { SESSION_STATUS } from '../../shared/validation/session.js';
 import styles from './SessionsPage.module.css';
 
@@ -31,6 +33,27 @@ export default function SessionsPage() {
     stopSession,
     deleteSession,
   } = useSessions();
+
+  const activeEmbeddedSession =
+    sessions.find(
+      (s) =>
+        s.runtimeMode === 'embedded' &&
+        (s.status === SESSION_STATUS.RUNNING || s.status === SESSION_STATUS.STARTING)
+    ) || null;
+
+  const {
+    navState,
+    navError,
+    clearNavError,
+    openEmbedded,
+    closeEmbedded,
+    navigate,
+    goBack,
+    goForward,
+    reload,
+    syncBounds,
+    setVisible,
+  } = useEmbeddedBrowser(activeEmbeddedSession ? activeEmbeddedSession.id : null);
 
   const [name, setName] = useState('');
   const [startUrl, setStartUrl] = useState('');
@@ -128,6 +151,22 @@ export default function SessionsPage() {
             Dismiss
           </button>
         </div>
+      ) : null}
+
+      {activeEmbeddedSession ? (
+        <EmbeddedBrowserPanel
+          session={activeEmbeddedSession}
+          navState={navState}
+          navError={navError}
+          onClearError={clearNavError}
+          onClose={closeEmbedded}
+          onNavigate={navigate}
+          onBack={goBack}
+          onForward={goForward}
+          onReload={reload}
+          onSyncBounds={syncBounds}
+          onSetVisible={setVisible}
+        />
       ) : null}
 
       <section className={styles.panel}>
@@ -247,6 +286,11 @@ export default function SessionsPage() {
                       <div className={styles.sessionHeading}>
                         <h4 className={styles.sessionName}>{session.name}</h4>
                         <StatusPill status={pill.status} label={pill.label} />
+                        {session.runtimeMode ? (
+                          <span className={styles.modeTag}>
+                            {session.runtimeMode === 'embedded' ? 'Embedded' : 'External'}
+                          </span>
+                        ) : null}
                       </div>
                       <div className={styles.metaRow}>
                         <span>ID: {session.id}</span>
@@ -272,17 +316,37 @@ export default function SessionsPage() {
 
                     <div className={styles.rowActions}>
                       {canStart ? (
-                        <button
-                          type="button"
-                          className={styles.primaryBtn}
-                          onClick={() => {
-                            setSuccessMessage(null);
-                            setConfirmDeleteId(null);
-                            startSession(session.id);
-                          }}
-                        >
-                          Start
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className={styles.primaryBtn}
+                            onClick={() => {
+                              setSuccessMessage(null);
+                              setConfirmDeleteId(null);
+                              startSession(session.id);
+                            }}
+                          >
+                            Start
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.secondaryBtn}
+                            disabled={Boolean(activeEmbeddedSession)}
+                            title={
+                              activeEmbeddedSession
+                                ? 'Close the current embedded view before opening another'
+                                : 'Open inside AK Internal (Embedded POC)'
+                            }
+                            onClick={() => {
+                              setSuccessMessage(null);
+                              setConfirmDeleteId(null);
+                              clearError();
+                              openEmbedded(session.id);
+                            }}
+                          >
+                            Open Embedded
+                          </button>
+                        </>
                       ) : null}
                       {canStop ? (
                         <button

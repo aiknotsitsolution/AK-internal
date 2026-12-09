@@ -4,6 +4,7 @@
 
 export const WORKER_CAPABILITIES = Object.freeze({
   LOCAL_PLAYWRIGHT: 'local-playwright',
+  EMBEDDED_WEBCONTENTSVIEW: 'embedded-webcontentsview',
 });
 
 /**

@@ -18,6 +18,16 @@ const CHANNELS = Object.freeze({
   SESSIONS_CHANGED: 'sessions:changed',
   SETTINGS_GET: 'settings:get',
   SETTINGS_UPDATE: 'settings:update',
+  EMBEDDED_OPEN: 'embedded:open',
+  EMBEDDED_CLOSE: 'embedded:close',
+  EMBEDDED_NAVIGATE: 'embedded:navigate',
+  EMBEDDED_BACK: 'embedded:back',
+  EMBEDDED_FORWARD: 'embedded:forward',
+  EMBEDDED_RELOAD: 'embedded:reload',
+  EMBEDDED_SET_BOUNDS: 'embedded:setBounds',
+  EMBEDDED_SET_VISIBLE: 'embedded:setVisible',
+  EMBEDDED_STATE: 'embedded:state',
+  EMBEDDED_STATE_CHANGED: 'embedded:stateChanged',
 });
 
 const api = Object.freeze({
@@ -56,7 +66,7 @@ const api = Object.freeze({
   deleteSession: (sessionId) => ipcRenderer.invoke(CHANNELS.SESSIONS_DELETE, sessionId),
 
   /**
-   * Start an existing browser session in a visible Chromium window.
+   * Start an existing browser session in a visible external Chromium window.
    * @param {string} sessionId
    * @returns {Promise<object>}
    */
@@ -95,6 +105,54 @@ const api = Object.freeze({
    * @returns {Promise<object>}
    */
   updateSettings: (patch) => ipcRenderer.invoke(CHANNELS.SETTINGS_UPDATE, patch),
+
+  /**
+   * Open a session inside the Embedded Browser POC view.
+   * @param {string} sessionId
+   * @param {object} [options]
+   * @returns {Promise<object>}
+   */
+  openEmbedded: (sessionId, options) =>
+    ipcRenderer.invoke(CHANNELS.EMBEDDED_OPEN, sessionId, options),
+
+  /**
+   * Close an active Embedded Browser POC session.
+   * @param {string} sessionId
+   * @returns {Promise<object>}
+   */
+  closeEmbedded: (sessionId) => ipcRenderer.invoke(CHANNELS.EMBEDDED_CLOSE, sessionId),
+
+  /**
+   * Navigate the active Embedded Browser to an http/https URL.
+   * @param {string} sessionId
+   * @param {string} url
+   * @returns {Promise<object>}
+   */
+  navigateEmbedded: (sessionId, url) =>
+    ipcRenderer.invoke(CHANNELS.EMBEDDED_NAVIGATE, sessionId, url),
+
+  embeddedGoBack: (sessionId) => ipcRenderer.invoke(CHANNELS.EMBEDDED_BACK, sessionId),
+
+  embeddedGoForward: (sessionId) => ipcRenderer.invoke(CHANNELS.EMBEDDED_FORWARD, sessionId),
+
+  embeddedReload: (sessionId) => ipcRenderer.invoke(CHANNELS.EMBEDDED_RELOAD, sessionId),
+
+  setEmbeddedBounds: (sessionId, bounds) =>
+    ipcRenderer.invoke(CHANNELS.EMBEDDED_SET_BOUNDS, sessionId, bounds),
+
+  setEmbeddedVisible: (sessionId, visible) =>
+    ipcRenderer.invoke(CHANNELS.EMBEDDED_SET_VISIBLE, sessionId, visible),
+
+  getEmbeddedState: (sessionId) => ipcRenderer.invoke(CHANNELS.EMBEDDED_STATE, sessionId),
+
+  onEmbeddedStateChanged: (callback) => {
+    if (typeof callback !== 'function') {
+      throw new TypeError('onEmbeddedStateChanged callback must be a function');
+    }
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on(CHANNELS.EMBEDDED_STATE_CHANGED, listener);
+    return () => ipcRenderer.removeListener(CHANNELS.EMBEDDED_STATE_CHANGED, listener);
+  },
 });
 
 contextBridge.exposeInMainWorld('api', api);

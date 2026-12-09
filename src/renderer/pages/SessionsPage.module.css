@@ -228,6 +228,15 @@
   color: var(--color-text-primary);
 }
 
+.modeTag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-accent);
+}
+
 .metaRow {
   display: flex;
   flex-wrap: wrap;

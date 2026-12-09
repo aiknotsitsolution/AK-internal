@@ -1,13 +1,9 @@
 // Main dashboard window creation.
 import { BrowserWindow } from 'electron';
 import path from 'node:path';
-import { isDev } from '../app/config.js';
+import { shouldUseDevServer } from '../app/config.js';
+import { rendererIndexFile } from '../app/paths.js';
 import { DEV_SERVER_URL, MAIN_WINDOW } from '../../shared/constants/defaults.js';
-
-function rendererIndexFile() {
-  // dist/renderer/index.html relative to the project root.
-  return path.join(import.meta.dirname, '../../../dist/renderer/index.html');
-}
 
 export async function createMainWindow() {
   const win = new BrowserWindow({
@@ -29,9 +25,7 @@ export async function createMainWindow() {
 
   win.once('ready-to-show', () => win.show());
 
-  // `--smoke-test` always loads the production build (see lifecycle/smokeTest.js).
-  const useDevServer = isDev && !process.argv.includes('--smoke-test');
-  if (useDevServer) {
+  if (shouldUseDevServer()) {
     await win.loadURL(DEV_SERVER_URL);
   } else {
     await win.loadFile(rendererIndexFile());

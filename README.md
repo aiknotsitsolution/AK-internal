@@ -6,7 +6,7 @@ AK Internal is a cross-platform desktop application for managing multiple indepe
 
 **Architecture direction:** a single cross-platform Electron app with an OS-independent shared core, thin OS adapters and a future `BrowserWorker` seam.
 
-**Status: Phase 2 implemented (SQLite Storage & Session Persistence).** The Electron + React + Vite workspace uses SQLite (`node:sqlite`) for persistent session metadata and application settings, manages isolated visible Chromium sessions with persistent profiles and per-session proxies, and safely migrates legacy `sessions.json` data. Account management, proxy egress verification, automation workflows, and task scheduling arrive in later phases.
+**Status: Phase 2 + Phase 3B Embedded Browser POC implemented.** The Electron + React + Vite workspace uses SQLite (`node:sqlite`) for persistent session metadata and application settings, manages isolated visible external Chromium sessions (Playwright) alongside an Embedded Browser POC (`WebContentsView` with separate persistent storage and per-session proxy support), and safely migrates legacy `sessions.json` data. Account management, proxy egress verification, hybrid mode switching, automation workflows, and task scheduling arrive in later phases.
 
 ## Product Overview
 
@@ -97,7 +97,7 @@ Application runtime data lives outside the repository in:
 
 `%APPDATA%\AK Internal\` (resolved dynamically via Electron `app.getPath` - never hardcoded). On Linux the same directory resolves under `$XDG_CONFIG_HOME` (normally `~/.config/AK Internal`).
 
-Layout: `ak-internal.db` (SQLite database for sessions, settings, schema migrations), `secrets/` (OS-encrypted proxy credentials), `profiles/` (persistent Chromium user-data dirs with `.ak-session.lock`), `logs/`, legacy `sessions.json` (preserved untouched after migration), plus reserved `database/`, `cache/`, `backups/`.
+Layout: `ak-internal.db` (SQLite database for sessions, settings, schema migrations), `secrets/` (OS-encrypted proxy credentials), `profiles/` (persistent external Playwright Chromium dirs), `embedded-profiles/` (separate persistent Electron `WebContentsView` dirs), `logs/`, legacy `sessions.json` (preserved untouched after migration), plus reserved `database/`, `cache/`, `backups/`.
 
 ## Current Limitations
 
@@ -123,6 +123,7 @@ All Phase 1 research tasks (RA-01..RA-24 in `docs/Research_Tracker.xlsx`) remain
 | Foundation Setup Report | [`docs/Project_Foundation_Setup_Report.md`](docs/Project_Foundation_Setup_Report.md) |
 | Phase 1B Research & Browser Architecture Decision | [`docs/research/RA-19_RA-20_Browser_Architecture_Decision.md`](docs/research/RA-19_RA-20_Browser_Architecture_Decision.md) |
 | RA-21 SQLite Driver Decision & Storage Architecture | [`docs/research/RA-21_SQLite_Driver_Decision.md`](docs/research/RA-21_SQLite_Driver_Decision.md) |
+| Phase 3B Embedded Browser POC | [`docs/research/Phase_3B_Embedded_Browser_POC.md`](docs/research/Phase_3B_Embedded_Browser_POC.md) |
 | W-1 Closure & Cross-Platform Plan | [`docs/audits/AK_Internal_W-1_Closure_and_Cross_Platform_Compatibility_Plan.md`](docs/audits/AK_Internal_W-1_Closure_and_Cross_Platform_Compatibility_Plan.md) |
 | W-1 Registration & Roadmap Update | [`docs/audits/AK_Internal_W-1_Registration_and_Cross_Platform_Roadmap_Update.md`](docs/audits/AK_Internal_W-1_Registration_and_Cross_Platform_Roadmap_Update.md) |
 | Root Audit Report | [`docs/audits/AK_Internal_Root_Audit_Report.md`](docs/audits/AK_Internal_Root_Audit_Report.md) |

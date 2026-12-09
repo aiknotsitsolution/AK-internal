@@ -1,18 +1,18 @@
 // IPC registration. Only explicitly named channels from the shared constants
-// file are registered, and every handler validates its sender and arguments.
+// file are registered, and every handler validates its sender frame and arguments.
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { IPC_CHANNELS } from '../../shared/constants/ipcChannels.js';
 import { DEV_SERVER_URL } from '../../shared/constants/defaults.js';
+import { shouldUseDevServer } from '../app/config.js';
+import { rendererIndexFile } from '../app/paths.js';
+import { isTrustedIpcEvent } from '../security/originPolicy.js';
 
-function isTrustedSender(senderUrl) {
-  if (typeof senderUrl !== 'string' || senderUrl.length === 0) return false;
-  return senderUrl.startsWith('file://') || senderUrl.startsWith(DEV_SERVER_URL);
-}
-
-function assertTrustedSender(event) {
-  if (!isTrustedSender(event.senderFrame?.url)) {
-    throw new Error('IPC sender is not trusted');
-  }
+function defaultOriginOptions() {
+  return {
+    isDev: shouldUseDevServer(),
+    devServerUrl: DEV_SERVER_URL,
+    rendererPath: rendererIndexFile(),
+  };
 }
 
 function assertSessionId(sessionId) {
@@ -30,11 +30,20 @@ function assertPayloadObject(payload, label) {
 }
 
 /**
- * Register IPC handlers for application info, session management, and settings.
- * @param {{ sessionManager?: import('../../core/session-manager/sessionManager.js').SessionManager }} [deps]
+ * Register IPC handlers for application info, session management, settings, and embedded browser POC.
+ * @param {{
+ *   sessionManager?: import('../../core/session-manager/sessionManager.js').SessionManager,
+ *   getOriginOptions?: () => object
+ * }} [deps]
  */
 export function registerIpcHandlers(deps = {}) {
-  const { sessionManager } = deps;
+  const { sessionManager, getOriginOptions = defaultOriginOptions } = deps;
+
+  function assertTrustedSender(event) {
+    if (!isTrustedIpcEvent(event, getOriginOptions())) {
+      throw new Error('IPC sender is not trusted');
+    }
+  }
 
   // Harmless application information (also used as the foundation smoke test).
   ipcMain.handle(IPC_CHANNELS.APP_INFO, (event) => {
@@ -96,13 +105,75 @@ export function registerIpcHandlers(deps = {}) {
     return sessionManager.updateSettings(assertPayloadObject(patch, 'Settings payload'));
   });
 
-  const unsubscribe = sessionManager.onChange((sessions) => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        win.webContents.send(IPC_CHANNELS.SESSIONS_CHANGED, sessions);
-      }
-    }
+  // Embedded Browser POC handlers.
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_OPEN, (event, sessionId, options = {}) => {
+    assertTrustedSender(event);
+    const id = assertSessionId(sessionId);
+    const opts =
+      options === undefined || options === null
+        ? {}
+        : assertPayloadObject(options, 'Embedded open options');
+    return sessionManager.startEmbeddedSession(id, opts);
   });
 
-  return unsubscribe;
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_CLOSE, (event, sessionId) => {
+    assertTrustedSender(event);
+    return sessionManager.stopSession(assertSessionId(sessionId));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_NAVIGATE, (event, sessionId, url) => {
+    assertTrustedSender(event);
+    return sessionManager.navigateEmbedded(assertSessionId(sessionId), url);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_BACK, (event, sessionId) => {
+    assertTrustedSender(event);
+    return sessionManager.embeddedGoBack(assertSessionId(sessionId));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_FORWARD, (event, sessionId) => {
+    assertTrustedSender(event);
+    return sessionManager.embeddedGoForward(assertSessionId(sessionId));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_RELOAD, (event, sessionId) => {
+    assertTrustedSender(event);
+    return sessionManager.embeddedReload(assertSessionId(sessionId));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_SET_BOUNDS, (event, sessionId, bounds) => {
+    assertTrustedSender(event);
+    sessionManager.setEmbeddedBounds(assertSessionId(sessionId), bounds);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_SET_VISIBLE, (event, sessionId, visible) => {
+    assertTrustedSender(event);
+    sessionManager.setEmbeddedVisible(assertSessionId(sessionId), Boolean(visible));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.EMBEDDED_STATE, (event, sessionId) => {
+    assertTrustedSender(event);
+    return sessionManager.getEmbeddedState(assertSessionId(sessionId));
+  });
+
+  const broadcast = (channel, payload) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(channel, payload);
+      }
+    }
+  };
+
+  const unsubscribeSessions = sessionManager.onChange((sessions) => {
+    broadcast(IPC_CHANNELS.SESSIONS_CHANGED, sessions);
+  });
+
+  const unsubscribeEmbedded = sessionManager.onEmbeddedStateChange((state) => {
+    broadcast(IPC_CHANNELS.EMBEDDED_STATE_CHANGED, state);
+  });
+
+  return () => {
+    unsubscribeSessions();
+    unsubscribeEmbedded();
+  };
 }

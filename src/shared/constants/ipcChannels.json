@@ -8,5 +8,15 @@
   "SESSIONS_STOP": "sessions:stop",
   "SESSIONS_CHANGED": "sessions:changed",
   "SETTINGS_GET": "settings:get",
-  "SETTINGS_UPDATE": "settings:update"
+  "SETTINGS_UPDATE": "settings:update",
+  "EMBEDDED_OPEN": "embedded:open",
+  "EMBEDDED_CLOSE": "embedded:close",
+  "EMBEDDED_NAVIGATE": "embedded:navigate",
+  "EMBEDDED_BACK": "embedded:back",
+  "EMBEDDED_FORWARD": "embedded:forward",
+  "EMBEDDED_RELOAD": "embedded:reload",
+  "EMBEDDED_SET_BOUNDS": "embedded:setBounds",
+  "EMBEDDED_SET_VISIBLE": "embedded:setVisible",
+  "EMBEDDED_STATE": "embedded:state",
+  "EMBEDDED_STATE_CHANGED": "embedded:stateChanged"
 }

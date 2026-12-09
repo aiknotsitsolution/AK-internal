@@ -123,4 +123,80 @@ export const api = {
       return Promise.reject(err);
     }
   },
+
+  openEmbedded(sessionId, options) {
+    try {
+      return requireBridge().openEmbedded(sessionId, options);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  closeEmbedded(sessionId) {
+    try {
+      return requireBridge().closeEmbedded(sessionId);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  navigateEmbedded(sessionId, url) {
+    try {
+      return requireBridge().navigateEmbedded(sessionId, url);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  embeddedGoBack(sessionId) {
+    try {
+      return requireBridge().embeddedGoBack(sessionId);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  embeddedGoForward(sessionId) {
+    try {
+      return requireBridge().embeddedGoForward(sessionId);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  embeddedReload(sessionId) {
+    try {
+      return requireBridge().embeddedReload(sessionId);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  setEmbeddedBounds(sessionId, bounds) {
+    try {
+      return requireBridge().setEmbeddedBounds(sessionId, bounds);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  setEmbeddedVisible(sessionId, visible) {
+    try {
+      return requireBridge().setEmbeddedVisible(sessionId, visible);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  getEmbeddedState(sessionId) {
+    try {
+      return requireBridge().getEmbeddedState(sessionId);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  onEmbeddedStateChanged(callback) {
+    return requireBridge().onEmbeddedStateChanged(callback);
+  },
 };
