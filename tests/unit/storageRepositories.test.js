@@ -65,9 +65,9 @@ describe('SessionRepository & SettingsRepository', () => {
     sessionRepo.updateStatus('sess_crud_1', { status: SESSION_STATUS.RUNNING });
     expect(() => sessionRepo.deleteById('sess_crud_1')).toThrow(/Cannot delete active session/);
 
-    // Reconcile stale running state -> stopped, then delete cleanly
+    // Reconcile stale running state -> error (not a clean stop), then delete cleanly
     expect(sessionRepo.reconcileRuntimeStates()).toBe(1);
-    expect(sessionRepo.getById('sess_crud_1').status).toBe(SESSION_STATUS.STOPPED);
+    expect(sessionRepo.getById('sess_crud_1').status).toBe(SESSION_STATUS.ERROR);
     expect(sessionRepo.deleteById('sess_crud_1')).toBe(true);
     expect(sessionRepo.getById('sess_crud_1')).toBe(null);
   });
@@ -98,11 +98,17 @@ describe('SessionRepository & SettingsRepository', () => {
       defaultStartUrl: 'https://example.com',
     });
     expect(updated).toEqual({
+      ...DEFAULT_SETTINGS,
       maxConcurrentSessions: 3,
       defaultHeadless: true,
       defaultStartUrl: 'https://example.com/',
     });
     expect(settingsRepo.get('maxConcurrentSessions')).toBe(3);
+
+    expect(() => settingsRepo.update({ egressCheckUrl: 'ftp://bad.local' })).toThrow(/valid http/i);
+    expect(() => settingsRepo.update({ egressFallbackUrl: 'javascript:alert(1)' })).toThrow(
+      /valid http/i
+    );
 
     expect(() => settingsRepo.update({ maxConcurrentSessions: 0 })).toThrow(/integer between/);
     expect(() => settingsRepo.update({ maxConcurrentSessions: 99 })).toThrow(/integer between/);

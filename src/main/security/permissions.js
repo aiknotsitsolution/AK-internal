@@ -9,6 +9,7 @@ import {
   isAllowedEmbeddedUrl,
   isTrustedAppUrl,
 } from './originPolicy.js';
+import { applySessionScopedPolicies } from './sessionPolicyRegistry.js';
 
 const embeddedContents = new WeakSet();
 
@@ -27,12 +28,17 @@ function appOriginOptions() {
  * @param {import('electron').WebContents} contents
  * @param {import('electron').Session} embSession
  */
-export function applyEmbeddedSecurityPolicies(contents, embSession) {
+export function applyEmbeddedSecurityPolicies(contents, embSession, privacyOptions = {}) {
+  const blockPermissions = privacyOptions?.blockPermissions !== false;
+  const restrictDownloads = privacyOptions?.restrictDownloads !== false;
+  const sendGpc = privacyOptions?.sendGlobalPrivacyControl !== false;
+
   if (embSession && embSession !== session.defaultSession) {
-    embSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
-      callback(false);
+    applySessionScopedPolicies(embSession, {
+      blockPermissions,
+      restrictDownloads,
+      sendGlobalPrivacyControl: sendGpc,
     });
-    embSession.setPermissionCheckHandler(() => false);
   }
 
   if (!contents) return;

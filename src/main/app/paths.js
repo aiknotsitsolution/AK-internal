@@ -36,6 +36,14 @@ export function backupsDir() {
   return path.join(appDataRoot(), 'backups');
 }
 
+export function screenshotsDir() {
+  return path.join(appDataRoot(), 'screenshots');
+}
+
+export function profileArchivesDir() {
+  return path.join(appDataRoot(), 'profile-archives');
+}
+
 export function settingsFile() {
   return path.join(appDataRoot(), 'settings.json');
 }
@@ -50,4 +58,8 @@ export function secretsDir() {
 
 export function rendererIndexFile() {
   return path.resolve(import.meta.dirname, '../../../dist/renderer/index.html');
+}
+
+export function appLogoFile() {
+  return path.resolve(import.meta.dirname, '../../renderer/assets/Ak-internal-logo.jpg');
 }

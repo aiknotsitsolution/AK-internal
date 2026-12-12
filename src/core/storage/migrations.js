@@ -4,10 +4,65 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CURRENT_SCHEMA_VERSION, MIGRATIONS } from './schema.js';
 import { runInTransaction } from './database.js';
-import { sanitizeProxyConfig } from '../../shared/validation/proxy.js';
+import {
+  DEFAULT_PROXY_POLICY,
+  PROXY_STATUS,
+  PROXY_TYPES,
+  sanitizeProxyConfig,
+} from '../../shared/validation/proxy.js';
 import { redactString } from '../logging/redact.js';
 
 const JSON_MIGRATION_KEY = 'sessions_json_migration_v1';
+
+function backfillSessionProxyAllocations(txDb) {
+  const rows = txDb
+    .prepare('SELECT session_id, proxy_config, created_at FROM sessions WHERE proxy_config IS NOT NULL')
+    .all();
+
+  if (rows.length === 0) return;
+
+  const insertStmt = txDb.prepare(`
+    INSERT OR IGNORE INTO proxy_allocations (
+      allocation_id, session_id, provider_id, proxy_type, protocol, server, bypass,
+      has_auth, sticky_session, shared_allowed, policy_json, status, health_status,
+      created_at, updated_at
+    ) VALUES (?, ?, 'manual', ?, ?, ?, ?, ?, 0, 0, ?, ?, 'unknown', ?, ?)
+  `);
+
+  const now = new Date().toISOString();
+  const defaultPolicyJson = JSON.stringify(DEFAULT_PROXY_POLICY);
+
+  for (const row of rows) {
+    let parsed;
+    try {
+      parsed = sanitizeProxyConfig(JSON.parse(row.proxy_config));
+    } catch {
+      parsed = null;
+    }
+    if (!parsed || !parsed.server) continue;
+
+    let protocol = 'http';
+    try {
+      protocol = new URL(parsed.server).protocol.replace(':', '');
+    } catch {
+      // Fallback safely.
+    }
+
+    insertStmt.run(
+      `alloc_${row.session_id}`,
+      row.session_id,
+      PROXY_TYPES.UNKNOWN,
+      protocol,
+      parsed.server,
+      parsed.bypass || '',
+      parsed.hasAuth ? 1 : 0,
+      defaultPolicyJson,
+      PROXY_STATUS.CONFIGURED,
+      row.created_at || now,
+      now
+    );
+  }
+}
 
 /**
  * Ensure the schema_migrations table exists and apply all pending migrations.
@@ -31,6 +86,9 @@ export function runMigrations(db) {
     runInTransaction(db, (txDb) => {
       for (const sql of migration.statements) {
         txDb.exec(sql);
+      }
+      if (migration.version === 2) {
+        backfillSessionProxyAllocations(txDb);
       }
       txDb
         .prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)')

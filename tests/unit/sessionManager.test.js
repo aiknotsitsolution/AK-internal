@@ -100,7 +100,7 @@ describe('SessionManager & ProfileLockManager', () => {
       expect(serializedLogs).not.toContain(secret);
     }
 
-    const started = await manager.startSession(created.id);
+    const started = await manager.startSession(created.id, { confirmDirect: true });
     expect(started.status).toBe(SESSION_STATUS.RUNNING);
     expect(started.pid).toBe(42424);
     expect(workers[0].getLastLaunchOptions().proxy.password).toBe('proxy-pass-secret');
@@ -146,7 +146,7 @@ describe('SessionManager & ProfileLockManager', () => {
     });
 
     const created = manager.createSession({ name: 'Crash Test' });
-    await expect(manager.startSession(created.id)).rejects.toThrow(/Simulated launch failure/);
+    await expect(manager.startSession(created.id, { confirmDirect: true })).rejects.toThrow(/Simulated launch failure/);
     expect(manager.getSession(created.id).status).toBe(SESSION_STATUS.ERROR);
     expect(
       fs.existsSync(path.join(profilesDir, created.profileId, '.ak-session.lock'))
@@ -154,12 +154,12 @@ describe('SessionManager & ProfileLockManager', () => {
 
     // Retry cleanly and simulate unexpected browser window close.
     failMode = false;
-    await manager.startSession(created.id);
+    await manager.startSession(created.id, { confirmDirect: true });
     expect(manager.getSession(created.id).status).toBe(SESSION_STATUS.RUNNING);
 
     lastWorker.triggerUnexpectedExit('Window closed by user');
     const afterExit = manager.getSession(created.id);
-    expect(afterExit.status).toBe(SESSION_STATUS.STOPPED);
+    expect(afterExit.status).toBe(SESSION_STATUS.ERROR);
     expect(afterExit.lastError).toContain('Window closed by user');
     expect(
       fs.existsSync(path.join(profilesDir, created.profileId, '.ak-session.lock'))
@@ -177,8 +177,8 @@ describe('SessionManager & ProfileLockManager', () => {
     const s1 = manager1.createSession({ name: 'Session One' });
     const s2 = manager1.createSession({ name: 'Session Two' });
 
-    await manager1.startSession(s1.id);
-    await expect(manager1.startSession(s2.id)).rejects.toThrow(/Maximum concurrent sessions/);
+    await manager1.startSession(s1.id, { confirmDirect: true });
+    await expect(manager1.startSession(s2.id, { confirmDirect: true })).rejects.toThrow(/Maximum concurrent sessions/);
     await manager1.shutdownAll();
 
     // New SessionManager instance reloads persisted sessions as stopped.

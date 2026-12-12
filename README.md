@@ -6,7 +6,7 @@ AK Internal is a cross-platform desktop application for managing multiple indepe
 
 **Architecture direction:** a single cross-platform Electron app with an OS-independent shared core, thin OS adapters and a future `BrowserWorker` seam.
 
-**Status: Phase 2 + Phase 3B Embedded Browser POC implemented.** The Electron + React + Vite workspace uses SQLite (`node:sqlite`) for persistent session metadata and application settings, manages isolated visible external Chromium sessions (Playwright) alongside an Embedded Browser POC (`WebContentsView` with separate persistent storage and per-session proxy support), and safely migrates legacy `sessions.json` data. Account management, proxy egress verification, hybrid mode switching, automation workflows, and task scheduling arrive in later phases.
+**Status: Phase 4 Network Isolation, Tor Integration & Browser Privacy Manager implemented.** The Electron + React + Vite workspace uses SQLite (`node:sqlite`, schema v3: `sessions`, `proxy_allocations`, `privacy_profiles`) for persistent metadata and privacy policies; manages isolated visible external Chromium sessions (Playwright) alongside multi-session Embedded Browser cards (`WebContentsView` with separate persistent storage, per-session tabs with isolated renderers, and auto-grid `Running Sessions`); and provides `ManualProxyProvider` (`HTTP`/`HTTPS`/`SOCKS4`/`SOCKS5`), `TorProvider` (`Shared Tor Service` with `IsolateSOCKSAuth` + loopback `TorSocksBridge`), fail-closed policy, cross-session egress IP comparison, DNS/WebRTC diagnostics, OS-encrypted `safeStorage` secrets, and a dedicated `BrowserPrivacyManager` via `Network & Privacy` and `Settings`. Account management, commercial residential API keys, and automation workflows remain deferred to later phases.
 
 ## Product Overview
 
@@ -81,11 +81,12 @@ npm install
 | `npm run lint` | ESLint over the whole project |
 | `npm test` | Vitest in watch mode |
 | `npm run test:run` | Vitest single run |
+| `npm run test:e2e:embedded` | Real Electron E2E for the embedded browser (exit 1 on a failed scenario) |
 
 ## Security Architecture (Foundation)
 
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` on every window.
-- Preload exposes only explicit functions (`window.api.getAppInfo`, `listSessions`, `createSession`, `updateSession`, `deleteSession`, `startSession`, `stopSession`, `onSessionsChanged`, `getSettings`, `updateSettings`) - never `ipcRenderer` or arbitrary channel invocation.
+- Preload exposes only explicit allow-listed functions (`window.api.*` for app info, session lifecycle, settings, embedded browser controls, network/Tor isolation, egress comparison, and privacy manager audits/policies) - never `ipcRenderer` or arbitrary channel invocation.
 - IPC channels are named constants in `src/shared/constants/ipcChannels.json`; every handler validates its sender and arguments.
 - Strict Content-Security-Policy applied by the main process (no remote scripts; inline styles only).
 - All permission requests denied by default; navigation restricted to the app's own content; new windows denied.
@@ -101,13 +102,13 @@ Layout: `ak-internal.db` (SQLite database for sessions, settings, schema migrati
 
 ## Current Limitations
 
-- No account management, proxy egress verification UI, automation studio, task scheduler or live resource-monitoring charts - those arrive in later phases.
-- Linux runtime compatibility (`RA-19`) and Windows 10 have not been tested on real hardware yet (verified on Windows 11 x64).
-- The 5-10 concurrent session capacity is guarded by `DEFAULT_MAX_CONCURRENT_SESSIONS = 5` (configurable in Settings); 2 concurrent visible sessions were benchmarked on this 7.7 GB RAM machine.
+- **Tor Binary & Residential Proxies:** Tor integration (`TorProvider` Shared Service) ships ready, but no `tor.exe` binary is bundled or installed automatically; users supply Tor Expert Bundle / loopback daemon (`Settings`) or bring static proxies (`ManualProxyProvider`). No verified permanent free residential proxy provider exists (`DOC-020`).
+- **DNS Canary & Fingerprinting:** Random fingerprint spoofing is intentionally disabled (`BrowserPrivacyManager` uses uniform defaults); external OS/DoH DNS canary packet capture and live Linux runtime testing (`RA-19`) remain unverified.
+- **Scale Ceiling:** Guarded by `DEFAULT_MAX_CONCURRENT_SESSIONS = 5` (configurable `1–20`); **2** simultaneous sessions are verified on this 8 GB RAM Windows 11 host (both visible Playwright and Embedded `WebContentsView`). `VERIFIED_MAX_CONCURRENT_SESSIONS = 2` drives a settings warning above that count; higher values are unmeasured.
 
-## Deferred Research Tasks
+## Research Status
 
-All Phase 1 research tasks (RA-01..RA-24 in `docs/Research_Tracker.xlsx`) remain `To Do`. Architecture is not final until those are completed and approved. Do not treat the proposed stack as a performance guarantee.
+Research items `RA-01..RA-27` are tracked in `docs/Research_Tracker.xlsx`. Windows architecture, implementation, and controlled E2E checks are verified for `RA-03`, `RA-04`, `RA-06..RA-09`, `RA-15`, `RA-20`, `RA-21`, `RA-24`, `RA-25` (Tor Shared Service foundation — live binary pending), and `RA-26` (Browser Privacy Manager); Linux verification (`RA-19`), full 5/10-session scale benchmarks (`RA-01`/`RA-13`), and Phase 4D residential API integration (`RA-27`) remain open.
 
 ## Documentation
 
@@ -124,6 +125,16 @@ All Phase 1 research tasks (RA-01..RA-24 in `docs/Research_Tracker.xlsx`) remain
 | Phase 1B Research & Browser Architecture Decision | [`docs/research/RA-19_RA-20_Browser_Architecture_Decision.md`](docs/research/RA-19_RA-20_Browser_Architecture_Decision.md) |
 | RA-21 SQLite Driver Decision & Storage Architecture | [`docs/research/RA-21_SQLite_Driver_Decision.md`](docs/research/RA-21_SQLite_Driver_Decision.md) |
 | Phase 3B Embedded Browser POC | [`docs/research/Phase_3B_Embedded_Browser_POC.md`](docs/research/Phase_3B_Embedded_Browser_POC.md) |
+| Phase 4 Architecture Audit (Master) | [`docs/audits/AK_Internal_Phase_4_Architecture_Audit.md`](docs/audits/AK_Internal_Phase_4_Architecture_Audit.md) |
+| Phase 4 Network Isolation Architecture | [`docs/research/Phase_4_Network_Isolation_Architecture.md`](docs/research/Phase_4_Network_Isolation_Architecture.md) |
+| Phase 4 Tor Integration | [`docs/research/Phase_4_Tor_Integration.md`](docs/research/Phase_4_Tor_Integration.md) |
+| Phase 4C Browser Privacy Manager | [`docs/research/Phase_4_Browser_Privacy_Manager.md`](docs/research/Phase_4_Browser_Privacy_Manager.md) |
+| Phase 4D Residential Proxy Provider Research | [`docs/research/Phase_4_Residential_Proxy_Provider_Research.md`](docs/research/Phase_4_Residential_Proxy_Provider_Research.md) |
+| Network Privacy & Tor Strategy | [`docs/research/Network_Privacy_and_Tor_Strategy.md`](docs/research/Network_Privacy_and_Tor_Strategy.md) |
+| Phase 4 Network Isolation Audit (Initial) | [`docs/audits/AK_Internal_Phase_4_Network_Isolation_Audit.md`](docs/audits/AK_Internal_Phase_4_Network_Isolation_Audit.md) |
+| Phase 4 Proxy Provider Research | [`docs/research/Phase_4_Proxy_Provider_Research.md`](docs/research/Phase_4_Proxy_Provider_Research.md) |
+| Phase 4 Network Isolation Implementation | [`docs/research/Phase_4_Network_Isolation_Implementation.md`](docs/research/Phase_4_Network_Isolation_Implementation.md) |
+| Phase 4 Final Implementation Report | [`docs/audits/AK_Internal_Phase_4_Final_Implementation_Report.md`](docs/audits/AK_Internal_Phase_4_Final_Implementation_Report.md) |
 | W-1 Closure & Cross-Platform Plan | [`docs/audits/AK_Internal_W-1_Closure_and_Cross_Platform_Compatibility_Plan.md`](docs/audits/AK_Internal_W-1_Closure_and_Cross_Platform_Compatibility_Plan.md) |
 | W-1 Registration & Roadmap Update | [`docs/audits/AK_Internal_W-1_Registration_and_Cross_Platform_Roadmap_Update.md`](docs/audits/AK_Internal_W-1_Registration_and_Cross_Platform_Roadmap_Update.md) |
 | Root Audit Report | [`docs/audits/AK_Internal_Root_Audit_Report.md`](docs/audits/AK_Internal_Root_Audit_Report.md) |

@@ -2,13 +2,14 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { validateEmbeddedBounds, validateEmbeddedUrl } from '../../src/shared/validation/embedded.js';
+import { validateEmbeddedBounds, validateEmbeddedTabId, validateEmbeddedUrl } from '../../src/shared/validation/embedded.js';
 import { SessionManager } from '../../src/core/session-manager/sessionManager.js';
 import { SESSION_STATUS } from '../../src/shared/validation/session.js';
 
 function createFakeEmbeddedWorker() {
   const exitListeners = new Set();
   const stateListeners = new Set();
+  const tabCalls = [];
   let running = false;
   let lastLaunch = null;
   let navState = {
@@ -23,6 +24,19 @@ function createFakeEmbeddedWorker() {
 
   return {
     getLastLaunch: () => lastLaunch,
+    getTabCalls: () => tabCalls,
+    openTab(url) {
+      tabCalls.push(['open', url]);
+      return { ...navState, tabs: [{ id: 'tab-1', isActive: true }], activeTabId: 'tab-1' };
+    },
+    selectTab(tabId) {
+      tabCalls.push(['select', tabId]);
+      return { ...navState, activeTabId: tabId };
+    },
+    closeTab(tabId) {
+      tabCalls.push(['close', tabId]);
+      return { ...navState };
+    },
     onUnexpectedExit(fn) {
       exitListeners.add(fn);
       return () => exitListeners.delete(fn);
@@ -107,6 +121,14 @@ describe('Embedded validation & SessionManager integration', () => {
     expect(validateEmbeddedBounds(null).valid).toBe(false);
   });
 
+  it('validates embedded tab IDs strictly', () => {
+    expect(validateEmbeddedTabId('tab-1')).toEqual({ valid: true, value: 'tab-1' });
+    expect(validateEmbeddedTabId(' tab-12 ')).toEqual({ valid: true, value: 'tab-12' });
+    for (const bad of ['', 'tab-', 'tab-abc', '../tab-1', 'tab-1;rm', 'tab-12345', 42, null]) {
+      expect(validateEmbeddedTabId(bad).valid).toBe(false);
+    }
+  });
+
   it('uses separate embedded profile directory and prevents simultaneous external + embedded launch', async () => {
     const embWorkers = [];
     const extWorker = {
@@ -132,6 +154,7 @@ describe('Embedded validation & SessionManager integration', () => {
     const session = manager.createSession({ name: 'Hybrid Profile' });
     const started = await manager.startEmbeddedSession(session.id, {
       startUrl: 'https://example.com',
+      confirmDirect: true,
     });
 
     expect(started.status).toBe(SESSION_STATUS.RUNNING);
@@ -156,6 +179,20 @@ describe('Embedded validation & SessionManager integration', () => {
     expect(nav.url).toBe('https://example.org/');
     expect(manager.embeddedGoBack(session.id).canGoForward).toBe(true);
     expect(manager.embeddedGoForward(session.id).canGoBack).toBe(true);
+
+    // Tab actions are validated and delegated to the embedded worker.
+    const tabState = manager.openEmbeddedTab(session.id, 'https://example.net');
+    expect(tabState.activeTabId).toBe('tab-1');
+    manager.selectEmbeddedTab(session.id, 'tab-1');
+    manager.closeEmbeddedTab(session.id, 'tab-1');
+    expect(embWorkers[0].getTabCalls()).toEqual([
+      ['open', 'https://example.net'],
+      ['select', 'tab-1'],
+      ['close', 'tab-1'],
+    ]);
+    expect(() => manager.selectEmbeddedTab(session.id, '../tab-1')).toThrow(
+      /Invalid embedded tab ID/
+    );
 
     const stopped = await manager.stopSession(session.id);
     expect(stopped.status).toBe(SESSION_STATUS.STOPPED);

@@ -114,11 +114,11 @@ describe('Browser lifecycle integration (Playwright + Chromium)', () => {
       try {
         freeBeforeMB = Math.round(os.freemem() / 1048576);
         const t0 = Date.now();
-        started1 = await manager1.startSession(s1.id);
+        started1 = await manager1.startSession(s1.id, { confirmDirect: true });
         s1StartupMs = Date.now() - t0;
         freeAfter1MB = Math.round(os.freemem() / 1048576);
 
-        started2 = await manager1.startSession(s2.id);
+        started2 = await manager1.startSession(s2.id, { confirmDirect: true });
         freeAfter2MB = Math.round(os.freemem() / 1048576);
 
         expect(started1.status).toBe(SESSION_STATUS.RUNNING);
@@ -168,7 +168,7 @@ describe('Browser lifecycle integration (Playwright + Chromium)', () => {
 
       let reopenedPid = null;
       try {
-        const reopened = await manager2.startSession(s1.id);
+        const reopened = await manager2.startSession(s1.id, { confirmDirect: true });
         reopenedPid = reopened.pid;
         const reopenedPage = reopenedWorkers[0]._context.pages()[0];
         const persistedTag = await reopenedPage.evaluate(() =>

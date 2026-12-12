@@ -7,5 +7,7 @@ export default defineConfig({
     root: '.',
     include: ['tests/**/*.test.js'],
     environment: 'node',
+    // Integration suites launch visible Chromium; avoid parallel worker overlap on 8 GB hosts.
+    fileParallelism: false,
   },
 });

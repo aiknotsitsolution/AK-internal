@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-  max-width: 1080px;
+  width: 100%;
 }
 
 .header {
@@ -22,7 +22,6 @@
   margin: 0;
   font-size: 13px;
   color: var(--color-text-secondary);
-  max-width: 640px;
 }
 
 .cardGrid {
@@ -116,7 +115,17 @@
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 11px;
+  font-weight: 500;
   color: var(--color-accent);
   border: 1px solid var(--color-border);
   background: var(--color-surface-raised);
+}
+
+.phaseTagActive {
+  color: var(--color-success);
+  border-color: var(--color-success-border);
+}
+
+.phaseTagPlanned {
+  color: var(--color-text-muted);
 }

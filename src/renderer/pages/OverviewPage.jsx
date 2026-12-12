@@ -1,31 +1,57 @@
 import { useAppInfo } from '../hooks/useAppInfo.js';
 import { useSessions } from '../hooks/useSessions.js';
+import { useProxyNetwork } from '../hooks/useProxyNetwork.js';
 import { SESSION_STATUS } from '../../shared/validation/session.js';
-import { formatBytes } from '../../shared/utils/format.js';
+import { PROXY_STATUS } from '../../shared/validation/proxy.js';
 import styles from './OverviewPage.module.css';
 
 const MODULE_STATUS = [
   {
-    name: 'Browser Sessions',
-    phase: 'Phase 1B',
-    note: 'Isolated visible Chromium sessions, persistent profiles, and Start/Stop controls are active.',
+    name: 'Browser Sessions & Embedded View',
+    phase: 'Active · Phase 1B–3B',
+    active: true,
+    note: 'External Playwright Chromium windows and Embedded WebContentsView sessions with isolated persistent profiles and Start/Stop controls.',
   },
-  { name: 'Network & Proxies', phase: 'Phase 4', note: 'Per-session proxy configuration is supported on launch; egress checks arrive in Phase 4.' },
-  { name: 'Automation & Tasks', phase: 'Phase 5', note: 'Authorized workflows and scheduling are not implemented yet.' },
-  { name: 'Monitoring & Logs', phase: 'Phase 3+', note: 'Live resource monitoring UI is not implemented yet.' },
+  {
+    name: 'SQLite Storage & Credentials',
+    phase: 'Active · Phase 2 + W-2',
+    active: true,
+    note: 'Versioned node:sqlite persistence (v2), safeStorage-encrypted proxy secrets, and hardened canonical origin/IPC validation.',
+  },
+  {
+    name: 'Network & Proxies',
+    phase: 'Active · Phase 4',
+    active: true,
+    note: 'Provider-independent proxy allocation, egress IP verification, fail-closed policy, WebRTC UDP mitigation, and leak diagnostics.',
+  },
+  {
+    name: 'Privacy & Fingerprint Audit',
+    phase: 'Planned · Phase 5',
+    active: false,
+    note: 'Fingerprint exposure checks, DNS canary verification, and session-wise privacy audit dashboard.',
+  },
+  {
+    name: 'Hybrid Browser & Automation',
+    phase: 'Planned · Phase 6+',
+    active: false,
+    note: 'Unified Embedded/External mode switching, multi-tab controls, live resource monitoring, and authorized task scheduling.',
+  },
 ];
 
 export default function OverviewPage() {
   const { status, info, error } = useAppInfo();
   const { sessions } = useSessions();
+  const { bindings } = useProxyNetwork();
   const runningSessions = sessions.filter((s) => s.status === SESSION_STATUS.RUNNING).length;
+  const verifiedProxies = bindings.filter((b) => b.status === PROXY_STATUS.VERIFIED).length;
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <h2 className={styles.title}>Overview</h2>
         <p className={styles.subtitle}>
-          Electron + React + Vite workspace with isolated Chromium session management.
+          Multi-browser workspace with SQLite persistence, Embedded WebContentsView, Playwright
+          sessions, and proxy isolation.
         </p>
       </header>
 
@@ -63,8 +89,10 @@ export default function OverviewPage() {
             <dd>{sessions.length}</dd>
             <dt>Running sessions</dt>
             <dd>{runningSessions}</dd>
-            <dt>Sample size helper</dt>
-            <dd>{formatBytes(1536)}</dd>
+            <dt>Proxy bindings</dt>
+            <dd>
+              {bindings.length} ({verifiedProxies} verified)
+            </dd>
           </dl>
           {error ? <p className={styles.error}>{error}</p> : null}
         </article>
@@ -79,7 +107,11 @@ export default function OverviewPage() {
                 <h4 className={styles.moduleName}>{module.name}</h4>
                 <p className={styles.moduleNote}>{module.note}</p>
               </div>
-              <span className={styles.phaseTag}>{module.phase}</span>
+              <span
+                className={`${styles.phaseTag} ${module.active ? styles.phaseTagActive : styles.phaseTagPlanned}`}
+              >
+                {module.phase}
+              </span>
             </article>
           ))}
         </div>

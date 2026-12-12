@@ -21,17 +21,20 @@
   padding: 0 8px;
 }
 
-.brandMark {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--color-accent);
-  color: var(--color-accent-contrast);
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: 0.5px;
+.brandLogo {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: radial-gradient(
+    circle,
+    rgba(226, 236, 255, 0.2) 0%,
+    rgba(96, 165, 250, 0.1) 55%,
+    transparent 78%
+  );
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.45))
+    drop-shadow(0 3px 8px rgba(56, 189, 248, 0.25));
+  flex-shrink: 0;
 }
 
 .brandName {
@@ -54,6 +57,10 @@
 }
 
 .navItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 10px 12px;
   border: none;
   border-radius: 8px;
@@ -62,6 +69,16 @@
   font-size: 14px;
   text-align: left;
   cursor: pointer;
+}
+
+.navCount {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-success);
+  border: 1px solid var(--color-success-border);
+  background: rgba(63, 185, 138, 0.12);
 }
 
 .navItem:hover {

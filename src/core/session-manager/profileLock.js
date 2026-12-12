@@ -43,6 +43,7 @@ export class ProfileLockManager {
     const payload = JSON.stringify({
       sessionId,
       pid: process.pid,
+      browserPid: null,
       acquiredAt: new Date().toISOString(),
     });
 
@@ -56,6 +57,7 @@ export class ProfileLockManager {
         }
         return {
           lockPath,
+          setBrowserPid: (browserPid) => this._updateBrowserPid(lockPath, sessionId, browserPid),
           release: () => this.release(lockPath, sessionId),
         };
       } catch (err) {
@@ -64,10 +66,16 @@ export class ProfileLockManager {
         }
 
         const existing = this._readLock(lockPath);
-        const ownerAlive = existing && this._isProcessAlive(existing.pid);
-        if (ownerAlive) {
+        // After an app crash the recorded app PID is gone, but a browser child
+        // may still be alive and using the profile. Treat either owner as live.
+        const appAlive = existing && this._isProcessAlive(existing.pid);
+        const browserAlive = existing && this._isProcessAlive(existing.browserPid);
+        if (appAlive || browserAlive) {
+          const owner = browserAlive && !appAlive
+            ? `browser PID ${existing.browserPid}`
+            : `PID ${existing.pid}`;
           throw new Error(
-            `Profile is already in use by session "${existing.sessionId || 'unknown'}" (PID ${existing.pid}).`
+            `Profile is already in use by session "${existing.sessionId || 'unknown'}" (${owner}).`
           );
         }
 
@@ -83,6 +91,28 @@ export class ProfileLockManager {
     }
 
     throw new Error('Could not acquire profile lock due to concurrent access.');
+  }
+
+  /**
+   * Record the browser process PID in an owned lock so crash recovery can tell
+   * whether a browser outlived the app process. Best effort, never throws.
+   * @param {string} lockPath
+   * @param {string} sessionId
+   * @param {number} browserPid
+   */
+  _updateBrowserPid(lockPath, sessionId, browserPid) {
+    if (!Number.isInteger(browserPid) || browserPid <= 0) return;
+    try {
+      const existing = this._readLock(lockPath);
+      if (!existing || existing.sessionId !== sessionId) return;
+      fs.writeFileSync(
+        lockPath,
+        JSON.stringify({ ...existing, browserPid, updatedAt: new Date().toISOString() }),
+        { encoding: 'utf8', mode: 0o600 }
+      );
+    } catch {
+      // Lock metadata is advisory; acquisition still protects the live process.
+    }
   }
 
   /**

@@ -12,6 +12,7 @@ function errorMessage(err) {
  */
 export function useSettings() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [dataLocations, setDataLocations] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -34,6 +35,13 @@ export function useSettings() {
         }
       });
 
+    api
+      .getDataLocations()
+      .then((locations) => {
+        if (!cancelled) setDataLocations(locations);
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -55,12 +63,30 @@ export function useSettings() {
     }
   }, []);
 
+  const resetSettings = useCallback(async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await api.resetSettings();
+      setSettings(updated);
+      return { ok: true, settings: updated };
+    } catch (err) {
+      const msg = errorMessage(err);
+      setError(msg);
+      return { ok: false, error: msg };
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
   return {
     settings,
+    dataLocations,
     loading,
     saving,
     error,
     clearError: () => setError(null),
     updateSettings,
+    resetSettings,
   };
 }

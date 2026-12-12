@@ -72,11 +72,11 @@ export function useSessions() {
   }, []);
 
   const startSession = useCallback(
-    async (sessionId) => {
+    async (sessionId, options) => {
       setError(null);
       setBusy(sessionId, true);
       try {
-        await api.startSession(sessionId);
+        await api.startSession(sessionId, options);
         return { ok: true };
       } catch (err) {
         const msg = errorMessage(err);
@@ -108,11 +108,11 @@ export function useSessions() {
   );
 
   const deleteSession = useCallback(
-    async (sessionId) => {
+    async (sessionId, options) => {
       setError(null);
       setBusy(sessionId, true);
       try {
-        const res = await api.deleteSession(sessionId);
+        const res = await api.deleteSession(sessionId, options);
         return { ok: true, result: res };
       } catch (err) {
         const msg = errorMessage(err);
@@ -125,6 +125,16 @@ export function useSessions() {
     [setBusy]
   );
 
+  // Live runtime health (downloads blocked, last error, WebRTC policy, ...).
+  // Errors are non-fatal: a card simply shows no health details.
+  const getSessionHealth = useCallback(async (sessionId) => {
+    try {
+      return await api.getSessionHealth(sessionId);
+    } catch {
+      return null;
+    }
+  }, []);
+
   return {
     sessions,
     loading,
@@ -135,5 +145,6 @@ export function useSessions() {
     startSession,
     stopSession,
     deleteSession,
+    getSessionHealth,
   };
 }

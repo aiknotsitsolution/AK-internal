@@ -36,6 +36,7 @@ function mapRow(row, logger) {
     profileDir: row.profile_dir,
     startUrl: row.start_url,
     proxy: parseProxyJson(row.proxy_config, row.session_id, logger),
+    accountId: row.account_id || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastUsedAt: row.last_used_at,
@@ -63,8 +64,8 @@ export function createSessionRepository(db, options = {}) {
         db.prepare(
           `INSERT INTO sessions (
             session_id, name, status, profile_id, profile_dir,
-            start_url, proxy_config, created_at, updated_at, last_used_at, last_stopped_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            start_url, proxy_config, account_id, created_at, updated_at, last_used_at, last_stopped_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           record.id,
           record.name,
@@ -73,6 +74,7 @@ export function createSessionRepository(db, options = {}) {
           record.profileDir,
           record.startUrl || 'about:blank',
           proxyJson,
+          record.accountId || null,
           createdAt,
           now,
           record.lastUsedAt || record.lastStartedAt || null,
@@ -139,15 +141,46 @@ export function createSessionRepository(db, options = {}) {
     reconcileRuntimeStates() {
       const now = new Date().toISOString();
       return runInTransaction(db, (txDb) => {
+        // A session that was still running/starting/stopping when the
+        // application exited did not stop cleanly. Record `error`, not
+        // `stopped`, so the UI can distinguish a crash from a clean stop.
         const result = txDb
           .prepare(
             `UPDATE sessions
              SET status = ?, updated_at = ?
              WHERE status IN ('running', 'starting', 'stopping')`
           )
-          .run(SESSION_STATUS.STOPPED, now);
+          .run(SESSION_STATUS.ERROR, now);
         return Number(result?.changes || 0);
       });
+    },
+
+    linkAccount(sessionId, accountId) {
+      const result = db
+        .prepare('UPDATE sessions SET account_id = ?, updated_at = ? WHERE session_id = ?')
+        .run(accountId, new Date().toISOString(), sessionId);
+      return Number(result?.changes || 0) > 0 ? this.getById(sessionId) : null;
+    },
+
+    unlinkAccount(sessionId) {
+      const result = db
+        .prepare('UPDATE sessions SET account_id = NULL, updated_at = ? WHERE session_id = ?')
+        .run(new Date().toISOString(), sessionId);
+      return Number(result?.changes || 0) > 0 ? this.getById(sessionId) : null;
+    },
+
+    listByAccount(accountId) {
+      const rows = db
+        .prepare('SELECT * FROM sessions WHERE account_id = ? ORDER BY created_at ASC, id ASC')
+        .all(accountId);
+      return rows.map((row) => mapRow(row, logger));
+    },
+
+    clearAccountLinks(accountId) {
+      const result = db
+        .prepare('UPDATE sessions SET account_id = NULL, updated_at = ? WHERE account_id = ?')
+        .run(new Date().toISOString(), accountId);
+      return Number(result?.changes || 0);
     },
 
     deleteById(sessionId) {

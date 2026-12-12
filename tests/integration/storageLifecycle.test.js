@@ -74,7 +74,7 @@ describe('SQLite storage + SessionManager + Playwright integration', () => {
       manager1.updateSettings({ maxConcurrentSessions: 4, defaultStartUrl: targetUrl });
 
       try {
-        await manager1.startSession(created.id);
+        await manager1.startSession(created.id, { confirmDirect: true });
         expect(() => manager1.deleteSession(created.id)).toThrow(/Cannot delete active session/);
 
         const page = workers1[0]._context.pages()[0];
@@ -87,7 +87,7 @@ describe('SQLite storage + SessionManager + Playwright integration', () => {
       storage1.sessions.updateStatus(created.id, { status: SESSION_STATUS.RUNNING });
       storage1.close();
 
-      // Run 2: reopen SQLite + SessionManager -> stale 'running' reconciled to 'stopped', settings intact, profile usable.
+      // Run 2: reopen SQLite + SessionManager -> stale 'running' reconciled to 'error', settings intact, profile usable.
       const storage2 = initializeStorage({ dbPath, profilesDir, legacyJsonPath });
       const workers2 = [];
       const manager2 = new SessionManager({
@@ -103,10 +103,11 @@ describe('SQLite storage + SessionManager + Playwright integration', () => {
       });
 
       expect(manager2.getSettings().maxConcurrentSessions).toBe(4);
-      expect(manager2.getSession(created.id).status).toBe(SESSION_STATUS.STOPPED);
+      expect(manager2.getSession(created.id).status).toBe(SESSION_STATUS.ERROR);
+      expect(manager2.getSession(created.id).lastError).toMatch(/previous run ended unexpectedly/i);
 
       try {
-        await manager2.startSession(created.id);
+        await manager2.startSession(created.id, { confirmDirect: true });
         const page2 = workers2[0]._context.pages()[0];
         const persistedVal = await page2.evaluate(() =>
           globalThis.localStorage.getItem('dbPersisted')
@@ -125,6 +126,8 @@ describe('SQLite storage + SessionManager + Playwright integration', () => {
         deleted: true,
         sessionId: created.id,
         profilePreserved: true,
+        purgedDirs: [],
+        archivedDirs: [],
       });
       expect(manager2.listSessions()).toHaveLength(0);
       expect(fs.existsSync(profileDir)).toBe(true);

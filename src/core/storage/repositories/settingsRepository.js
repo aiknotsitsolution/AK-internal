@@ -65,5 +65,12 @@ export function createSettingsRepository(db) {
 
       return this.getAll();
     },
+
+    reset() {
+      runInTransaction(db, (txDb) => {
+        txDb.prepare('DELETE FROM settings').run();
+      });
+      return this.getAll();
+    },
   };
 }

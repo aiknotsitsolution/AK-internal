@@ -17,6 +17,7 @@ describe('validateProxyConfig', () => {
     });
     expect(res.valid).toBe(true);
     expect(res.value).toEqual({
+      protocol: 'http',
       server: 'http://127.0.0.1:8080',
       username: 'alice',
       password: 'secret-value',

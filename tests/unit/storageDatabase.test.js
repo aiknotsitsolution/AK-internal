@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { openDatabase, runInTransaction } from '../../src/core/storage/database.js';
 import { getSchemaVersion, runMigrations } from '../../src/core/storage/migrations.js';
-import { CURRENT_SCHEMA_VERSION } from '../../src/core/storage/schema.js';
+import { CURRENT_SCHEMA_VERSION, MIGRATIONS } from '../../src/core/storage/schema.js';
 
 describe('SQLite database and schema migrations', () => {
   let tempDir;
@@ -26,7 +26,7 @@ describe('SQLite database and schema migrations', () => {
 
       const first = runMigrations(db);
       expect(first.currentVersion).toBe(CURRENT_SCHEMA_VERSION);
-      expect(first.appliedCount).toBe(1);
+      expect(first.appliedCount).toBe(MIGRATIONS.length);
 
       const second = runMigrations(db);
       expect(second.currentVersion).toBe(CURRENT_SCHEMA_VERSION);
@@ -37,6 +37,7 @@ describe('SQLite database and schema migrations', () => {
         .all()
         .map((r) => r.name);
       expect(tables).toContain('sessions');
+      expect(tables).toContain('proxy_allocations');
       expect(tables).toContain('settings');
       expect(tables).toContain('schema_migrations');
       expect(tables).toContain('app_metadata');
